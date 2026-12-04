@@ -20,6 +20,11 @@ dist-ssr
 .wrangler/
 .dev.vars
 
+# Static GitHub Pages export (built artifacts)
+.pages-dist/
+.build.log
+.srv.log
+
 # Environment / secrets
 .env
 .env.*
