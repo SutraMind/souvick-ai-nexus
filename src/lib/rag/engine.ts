@@ -9,9 +9,9 @@ import type { ChatCompletionMessageParam, WebWorkerMLCEngine } from "@mlc-ai/web
 import type { ChatMessage } from "@/lib/rag/prompt";
 
 export const CHAT_MODEL = {
-  id: "Qwen2.5-0.5B-Instruct-q4f32_1-MLC",
-  label: "Qwen2.5 0.5B",
-  download: "~550 MB",
+  id: "Qwen2.5-1.5B-Instruct-q4f32_1-MLC",
+  label: "Qwen2.5 1.5B",
+  download: "~1.1 GB",
 } as const;
 
 export type LoadProgress = { progress: number; text: string };
@@ -83,9 +83,9 @@ export async function generateAnswer({
   const stream = await engine.chat.completions.create({
     messages: messages as ChatCompletionMessageParam[],
     stream: true,
-    temperature: 0.2,
+    temperature: 0.1,
     top_p: 0.9,
-    max_tokens: 320,
+    max_tokens: 200,
   });
 
   let answer = "";

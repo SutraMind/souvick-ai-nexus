@@ -137,6 +137,9 @@ const SYNONYMS: Record<string, string[]> = {
   skill: ["skill", "language", "tool", "domain"],
   project: ["project", "work", "system"],
   past: ["previous", "before", "prior"],
+  before: ["previous", "prior", "past"],
+  cover: ["cover", "about", "present", "presents", "paper"],
+  about: ["about", "present", "cover"],
 };
 
 export function tokenize(input: string): string[] {
@@ -231,9 +234,13 @@ export function retrieve(query: string, limit = 4): RetrievedChunk[] {
     return { chunk, score };
   });
 
-  return scores
-    .filter((entry) => entry.score > 0)
-    .sort((a, b) => b.score - a.score)
+  const ranked = scores.filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
+  const strongest = ranked[0]?.score ?? 0;
+
+  // Drop weak matches: they are mostly noise (the Profile section matches almost
+  // any query) and small models blend them into the answer.
+  return ranked
+    .filter((entry) => entry.score >= strongest * 0.55)
     .slice(0, limit)
     .map((entry) => ({ ...entry.chunk, score: Number(entry.score.toFixed(3)) }));
 }

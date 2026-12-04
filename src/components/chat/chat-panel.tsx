@@ -7,7 +7,7 @@ import {
   supportsLocalModel,
   type LoadProgress,
 } from "@/lib/rag/engine";
-import { buildMessages, extractiveAnswer } from "@/lib/rag/prompt";
+import { buildMessages, extractiveAnswer, looksGrounded, NO_ANSWER } from "@/lib/rag/prompt";
 import { retrieve, type RetrievedChunk } from "@/lib/rag/retrieval";
 import { pickSuggestions } from "@/lib/rag/suggestions";
 
@@ -77,16 +77,28 @@ export function ChatPanel() {
       askedRef.current = [...askedRef.current, question];
       setInput("");
       setNotice(null);
-      setBusy(true);
 
       const chunks = retrieve(question, 4);
       const answerId = newId();
       setMessages((current) => [
         ...current,
         { id: newId(), role: "user", content: question },
-        { id: answerId, role: "assistant", content: "", pending: true },
+        { id: answerId, role: "assistant", content: "", pending: chunks.length > 0 },
       ]);
 
+      // Nothing in the CV matches: answer from the CV's own limits instead of
+      // letting the model improvise (and never download the model for it).
+      if (!chunks.length) {
+        setMessages((current) =>
+          current.map((message) =>
+            message.id === answerId ? { ...message, content: NO_ANSWER, pending: false } : message,
+          ),
+        );
+        setSuggestions(pickSuggestions(3, askedRef.current));
+        return;
+      }
+
+      setBusy(true);
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -94,7 +106,7 @@ export function ChatPanel() {
         if (!supportsLocalModel()) {
           throw new Error("webgpu-unavailable");
         }
-        await generateAnswer({
+        const draft = await generateAnswer({
           messages: buildMessages(question, chunks),
           onProgress: setProgress,
           onToken: (delta) =>
@@ -107,20 +119,27 @@ export function ChatPanel() {
             ),
           signal: controller.signal,
         });
+
+        const stopped = controller.signal.aborted;
+        let content = draft.trim() || (stopped ? "Stopped." : extractiveAnswer(chunks));
+        let ungrounded = false;
+        if (!stopped && !looksGrounded(content, chunks)) {
+          content = extractiveAnswer(chunks);
+          ungrounded = true;
+        }
+
         setMessages((current) =>
           current.map((message) =>
             message.id === answerId
-              ? {
-                  ...message,
-                  pending: false,
-                  content:
-                    message.content.trim() ||
-                    (controller.signal.aborted ? "Stopped." : extractiveAnswer(chunks)),
-                  sources: sourceLabels(chunks),
-                }
+              ? { ...message, pending: false, content, sources: sourceLabels(chunks) }
               : message,
           ),
         );
+        if (ungrounded) {
+          setNotice(
+            "The model's draft did not match the CV, so the exact passage is shown instead.",
+          );
+        }
       } catch {
         setMessages((current) =>
           current.map((message) =>
